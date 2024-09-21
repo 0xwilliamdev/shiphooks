@@ -17,13 +17,14 @@ struct PoolConfig {
     address tokenAddress;
     address owner;
     address vault;
-    uint256 requiredLimit;
+    uint256 minSwapAmount;
     uint256 rewardTokenAmount;
 }
 
 contract TokenGated is BaseHook, Constants {
     using PoolIdLibrary for PoolKey;
 
+    // Ethereum Sepolia
     address USDCToken = 0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238;
 
     mapping(PoolId => PoolConfig) public pools;
@@ -74,7 +75,7 @@ contract TokenGated is BaseHook, Constants {
         PoolConfig memory pool = PoolConfig({
             owner: user,
             vault: _rewardsTokenStockAddress,
-            requiredLimit: uint256(int256(int128(_minimumQualificationAmount))),
+            minSwapAmount: uint256(int256(int128(_minimumQualificationAmount))),
             rewardTokenAmount: uint256(int256(int128(_rewardTokenAmount))),
             tokenAddress: _tokenAddress
         });
@@ -93,7 +94,7 @@ contract TokenGated is BaseHook, Constants {
         PoolId poolId = key.toId();
         pools[poolId].tokenAddress = _tokenAddress;
         pools[poolId].vault = __rewardsTokenStockAddress;
-        pools[poolId].requiredLimit = uint256(
+        pools[poolId].minSwapAmount = uint256(
             int256(int128(_minimumQualificationAmount))
         );
         pools[poolId].rewardTokenAmount = uint256(
@@ -122,7 +123,7 @@ contract TokenGated is BaseHook, Constants {
 
         uint256 swapAmount = calculateLiquidityValueUSD(delta);
 
-        if (swapAmount >= pool.requiredLimit) {
+        if (swapAmount >= pool.minSwapAmount) {
             IERC20 usdcToken = IERC20(USDCToken);
 
             require(
