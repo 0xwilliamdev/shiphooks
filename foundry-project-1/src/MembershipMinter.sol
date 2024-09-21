@@ -17,7 +17,7 @@ import "./IUniversalRouter.sol";
 struct PoolConfig {
     address tokenAddress;
     address owner;
-    uint256 requiredLimit;
+    uint256 minTokenAmount;
     mapping(address => bool) hasMintedNFT;
 }
 
@@ -66,14 +66,14 @@ contract TokenGatedNFT is BaseHook, Constants, ERC721 {
         bytes calldata hookData
     ) external override returns (bytes4) {
         address user = getMsgSender(sender);
-        (address _tokenAddress, uint256 _requiredLimit) = abi.decode(
+        (address _tokenAddress, uint256 _minTokenAmount) = abi.decode(
             hookData,
             (address, uint256)
         );
         PoolId poolId = key.toId();
         pools[poolId].tokenAddress = _tokenAddress;
         pools[poolId].owner = user;
-        pools[poolId].requiredLimit = _requiredLimit;
+        pools[poolId].minTokenAmount = _minTokenAmount;
         return BaseHook.afterInitialize.selector;
     }
 
@@ -89,9 +89,9 @@ contract TokenGatedNFT is BaseHook, Constants, ERC721 {
 
         if (!pool.hasMintedNFT[user]) {
             uint256 liquidityValueUSD = calculateLiquidityValueUSD(delta);
-            if (liquidityValueUSD >= pool.requiredLimit) {
-                _mintNFT(user);
+            if (liquidityValueUSD >= pool.minTokenAmount) {
                 pool.hasMintedNFT[user] = true;
+                _mintNFT(user);
             }
         }
 
@@ -101,11 +101,11 @@ contract TokenGatedNFT is BaseHook, Constants, ERC721 {
     function setPoolConfig(
         PoolKey calldata key,
         address _tokenAddress,
-        uint256 _requiredLimit
+        uint256 _minTokenAmount
     ) external {
         PoolId poolId = key.toId();
         pools[poolId].tokenAddress = _tokenAddress;
-        pools[poolId].requiredLimit = _requiredLimit;
+        pools[poolId].minTokenAmount = _minTokenAmount;
     }
 
     function _mintNFT(address to) internal {
