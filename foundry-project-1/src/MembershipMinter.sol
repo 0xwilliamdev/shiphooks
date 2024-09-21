@@ -17,7 +17,7 @@ import "./IUniversalRouter.sol";
 struct PoolConfig {
     address tokenAddress;
     address owner;
-    uint256 requiredLimit;
+    uint256 minTokenAmount;
     mapping(address => bool) hasMintedNFT;
 }
 
@@ -47,7 +47,7 @@ contract TokenGatedNFT is BaseHook, Constants, ERC721 {
                 afterAddLiquidity: true,
                 beforeRemoveLiquidity: false,
                 afterRemoveLiquidity: false,
-                beforeSwap: true,
+                beforeSwap: false,
                 afterSwap: false,
                 beforeDonate: false,
                 afterDonate: false,
@@ -66,14 +66,14 @@ contract TokenGatedNFT is BaseHook, Constants, ERC721 {
         bytes calldata hookData
     ) external override returns (bytes4) {
         address user = getMsgSender(sender);
-        (address _tokenAddress, uint256 _requiredLimit) = abi.decode(
+        (address _tokenAddress, uint256 _minTokenAmount) = abi.decode(
             hookData,
             (address, uint256)
         );
         PoolId poolId = key.toId();
         pools[poolId].tokenAddress = _tokenAddress;
         pools[poolId].owner = user;
-        pools[poolId].requiredLimit = _requiredLimit;
+        pools[poolId].minTokenAmount = _minTokenAmount;
         return BaseHook.afterInitialize.selector;
     }
 
@@ -89,47 +89,23 @@ contract TokenGatedNFT is BaseHook, Constants, ERC721 {
 
         if (!pool.hasMintedNFT[user]) {
             uint256 liquidityValueUSD = calculateLiquidityValueUSD(delta);
-            if (liquidityValueUSD >= pool.requiredLimit) {
-                _mintNFT(user);
+            if (liquidityValueUSD >= pool.minTokenAmount) {
                 pool.hasMintedNFT[user] = true;
+                _mintNFT(user);
             }
         }
 
         return BaseHook.afterAddLiquidity.selector;
     }
 
-    function beforeSwap(
-        address sender,
-        PoolKey calldata key,
-        IPoolManager.SwapParams calldata,
-        bytes calldata
-    ) external view override returns (bytes4, BeforeSwapDelta, uint24) {
-        address user = getMsgSender(sender);
-        PoolId poolId = key.toId();
-        PoolConfig storage pool = pools[poolId];
-        IERC20 token = IERC20(pool.tokenAddress);
-
-        uint256 senderBalance = token.balanceOf(user);
-        require(
-            senderBalance >= pool.requiredLimit,
-            "Swap denied: insufficient token balance"
-        );
-
-        return (
-            BaseHook.beforeSwap.selector,
-            BeforeSwapDeltaLibrary.ZERO_DELTA,
-            0
-        );
-    }
-
     function setPoolConfig(
         PoolKey calldata key,
         address _tokenAddress,
-        uint256 _requiredLimit
+        uint256 _minTokenAmount
     ) external {
         PoolId poolId = key.toId();
         pools[poolId].tokenAddress = _tokenAddress;
-        pools[poolId].requiredLimit = _requiredLimit;
+        pools[poolId].minTokenAmount = _minTokenAmount;
     }
 
     function _mintNFT(address to) internal {
